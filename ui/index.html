@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Celebrity Classifier</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e2e2f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    /* ── Header ── */
+    header { text-align: center; margin-bottom: 2.5rem; }
+    header h1 {
+      font-size: 2.2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    header p { color: #9090b0; margin-top: .5rem; font-size: .95rem; }
+
+    /* ── Card ── */
+    .card {
+      background: #1a1a2e;
+      border: 1px solid #2a2a4a;
+      border-radius: 1.25rem;
+      width: 100%;
+      max-width: 580px;
+      padding: 2rem;
+      box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    }
+
+    /* ── Drop Zone ── */
+    #dropzone {
+      border: 2px dashed #3a3a6a;
+      border-radius: 1rem;
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    #dropzone:hover, #dropzone.dragover {
+      border-color: #a78bfa;
+      background: rgba(167,139,250,.05);
+    }
+    #dropzone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 2.5rem; margin-bottom: .75rem; }
+    .drop-label { font-size: .95rem; color: #9090b0; }
+    .drop-label span { color: #a78bfa; font-weight: 600; }
+
+    /* ── Preview ── */
+    #preview-wrap { margin-top: 1.25rem; display: none; text-align: center; }
+    #preview {
+      max-width: 100%; max-height: 260px;
+      border-radius: .75rem;
+      object-fit: contain;
+      border: 1px solid #2a2a4a;
+    }
+    #change-btn {
+      display: inline-block; margin-top: .6rem;
+      font-size: .8rem; color: #9090b0; cursor: pointer;
+      text-decoration: underline;
+    }
+
+    /* ── Button ── */
+    #classify-btn {
+      margin-top: 1.5rem;
+      width: 100%;
+      padding: .85rem;
+      border: none;
+      border-radius: .75rem;
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    #classify-btn:hover:not(:disabled) { opacity: .88; transform: translateY(-1px); }
+    #classify-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: inline-block; width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      vertical-align: middle; margin-right: .4rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result ── */
+    #result { margin-top: 1.75rem; display: none; }
+
+    .result-name {
+      font-size: 1.6rem; font-weight: 700;
+      text-align: center;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1.25rem;
+    }
+
+    .prob-label {
+      font-size: .8rem; color: #9090b0; font-weight: 600;
+      text-transform: uppercase; letter-spacing: .05em;
+      margin-bottom: .75rem;
+    }
+
+    .bar-row { margin-bottom: .55rem; }
+    .bar-header { display: flex; justify-content: space-between; margin-bottom: .2rem; font-size: .85rem; }
+    .bar-name { color: #c0c0e0; }
+    .bar-pct { color: #a78bfa; font-weight: 600; }
+    .bar-track {
+      height: 8px; background: #2a2a4a; border-radius: 99px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #7c3aed, #2563eb);
+      transition: width .6s cubic-bezier(.4,0,.2,1);
+    }
+    .bar-fill.top { background: linear-gradient(90deg, #a78bfa, #60a5fa); }
+
+    /* ── Error ── */
+    #error-box {
+      margin-top: 1.25rem; padding: 1rem 1.25rem;
+      background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3);
+      border-radius: .75rem; color: #f87171; font-size: .9rem; display: none;
+    }
+
+    /* ── Celebrity chips ── */
+    .celeb-chips {
+      margin-top: 2rem; text-align: center;
+    }
+    .celeb-chips p { font-size: .8rem; color: #606080; margin-bottom: .6rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; }
+    .chip {
+      padding: .3rem .75rem;
+      border-radius: 99px;
+      background: #1e1e38;
+      border: 1px solid #2a2a4a;
+      font-size: .8rem; color: #9090b0;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🌟 Celebrity Classifier</h1>
+  <p>Upload a photo to identify which celebrity it is</p>
+</header>
+
+<div class="card">
+  <!-- Drop Zone -->
+  <div id="dropzone">
+    <input type="file" id="file-input" accept="image/*" />
+    <div class="drop-icon">📷</div>
+    <p class="drop-label">Drag & drop a photo here, or <span>browse</span></p>
+    <p style="font-size:.78rem;color:#606080;margin-top:.35rem;">JPG · PNG · WEBP</p>
+  </div>
+
+  <!-- Preview -->
+  <div id="preview-wrap">
+    <img id="preview" src="" alt="Preview" />
+    <div id="change-btn">Change photo</div>
+  </div>
+
+  <!-- Classify Button -->
+  <button id="classify-btn" disabled>Choose a photo first</button>
+
+  <!-- Error -->
+  <div id="error-box"></div>
+
+  <!-- Result -->
+  <div id="result">
+    <div class="result-name" id="result-name"></div>
+    <p class="prob-label">Confidence breakdown</p>
+    <div id="bars"></div>
+  </div>
+
+  <!-- Supported celebrities -->
+  <div class="celeb-chips">
+    <p>Supported celebrities</p>
+    <div class="chips">
+      <span class="chip">Alia Bhatt</span>
+      <span class="chip">Cha Eun-woo</span>
+      <span class="chip">IU</span>
+      <span class="chip">Cristiano Ronaldo</span>
+      <span class="chip">Salman Khan</span>
+      <span class="chip">Sania Mirza</span>
+      <span class="chip">Virat Kohli</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  const dropzone    = document.getElementById('dropzone');
+  const fileInput   = document.getElementById('file-input');
+  const previewWrap = document.getElementById('preview-wrap');
+  const previewImg  = document.getElementById('preview');
+  const changeBtn   = document.getElementById('change-btn');
+  const classifyBtn = document.getElementById('classify-btn');
+  const resultDiv   = document.getElementById('result');
+  const resultName  = document.getElementById('result-name');
+  const barsDiv     = document.getElementById('bars');
+  const errorBox    = document.getElementById('error-box');
+
+  let currentFile = null;
+
+  // ── File selection ──────────────────────────────────────────────────────────
+  fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault(); dropzone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) loadFile(file);
+  });
+
+  changeBtn.addEventListener('click', () => {
+    fileInput.value = '';
+    previewWrap.style.display = 'none';
+    dropzone.style.display    = 'block';
+    classifyBtn.disabled = true;
+    classifyBtn.textContent = 'Choose a photo first';
+    resultDiv.style.display = 'none';
+    errorBox.style.display  = 'none';
+    currentFile = null;
+  });
+
+  function loadFile(file) {
+    if (!file) return;
+    currentFile = file;
+    const url = URL.createObjectURL(file);
+    previewImg.src = url;
+    dropzone.style.display    = 'none';
+    previewWrap.style.display = 'block';
+    classifyBtn.disabled = false;
+    classifyBtn.textContent = 'Classify Celebrity';
+    resultDiv.style.display = 'none';
+    errorBox.style.display  = 'none';
+  }
+
+  // ── Classify ────────────────────────────────────────────────────────────────
+  classifyBtn.addEventListener('click', async () => {
+    if (!currentFile) return;
+
+    classifyBtn.disabled = true;
+    classifyBtn.innerHTML = '<span class="spinner"></span> Analysing…';
+    resultDiv.style.display = 'none';
+    errorBox.style.display  = 'none';
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await fetch('/classify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_b64: reader.result }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          showError(data.error || 'Something went wrong.');
+        } else {
+          showResult(data);
+        }
+      } catch (err) {
+        showError('Network error. Is the server running?');
+      } finally {
+        classifyBtn.disabled = false;
+        classifyBtn.textContent = 'Classify Again';
+      }
+    };
+    reader.readAsDataURL(currentFile);
+  });
+
+  // ── UI helpers ──────────────────────────────────────────────────────────────
+  function showError(msg) {
+    errorBox.textContent = '⚠️  ' + msg;
+    errorBox.style.display = 'block';
+  }
+
+  function showResult(data) {
+    resultName.textContent = '🎉 ' + data.prediction;
+    barsDiv.innerHTML = '';
+
+    if (data.probabilities && Object.keys(data.probabilities).length) {
+      // Sort descending
+      const sorted = Object.entries(data.probabilities).sort((a, b) => b[1] - a[1]);
+      sorted.forEach(([name, pct], i) => {
+        const row = document.createElement('div');
+        row.className = 'bar-row';
+        row.innerHTML = `
+          <div class="bar-header">
+            <span class="bar-name">${name}</span>
+            <span class="bar-pct">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill ${i === 0 ? 'top' : ''}" style="width:0%" data-w="${pct}"></div>
+          </div>`;
+        barsDiv.appendChild(row);
+      });
+
+      // Animate bars after paint
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.querySelectorAll('.bar-fill').forEach(el => {
+            el.style.width = el.dataset.w + '%';
+          });
+        });
+      });
+    }
+
+    resultDiv.style.display = 'block';
+  }
+</script>
+</body>
+</html>
